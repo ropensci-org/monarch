@@ -1,7 +1,7 @@
 Package: monarch
 Type: Package
 Title: Manage rOpenSci Social Contacts
-Version: 0.1.0
+Version: 0.1.1
 Authors@R: 
     person(given = "Steffi",
            family = "LaZerte",

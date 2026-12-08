@@ -18,6 +18,10 @@
 #' cocoon_update("steffilazerte", type = "name", value = "Stefanie LaZerte")
 
 cocoon_update <- function(socials, type = NULL, value = NULL) {
+  if (is.null(socials)) {
+    # Catch a failed socials_fetch()
+    return(invisible())
+  }
   if (!cache_check()) {
     stop("Cannot save socials data without a cache directory", call. = FALSE)
   }

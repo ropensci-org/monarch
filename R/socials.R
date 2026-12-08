@@ -41,6 +41,10 @@ socials_fetch <- function(
   # First find github handle
   if (is.null(github)) {
     github <- gh_search(name, pkg, owner)
+    if (is.na(github)) {
+      cli::cli_inform("Could not find github handle for {name}")
+      return(invisible())
+    }
   }
 
   github <- tolower(github)
@@ -549,8 +553,8 @@ gh_search <- function(
         }
       }
     } else {
-      # Non-interactively, assume first is correct
-      github <- u$github[1]
+      # Non-interactive, assume first if only one
+      github <- if (length(q) == 1) u$github[1] else NA
     }
     return(github)
   } else {
