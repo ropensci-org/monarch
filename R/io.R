@@ -100,9 +100,12 @@ add_handles <- function(
 
   # Select and rename relevant columns
   h <- df |>
-    dplyr::select(dplyr::any_of(stats::setNames(
-      paste0(prefix, working_cols),
-      working_cols
+    dplyr::select(dplyr::any_of(c(
+      stats::setNames(
+        paste0(prefix, working_cols),
+        working_cols
+      ),
+      stats::setNames(c(owner_col, pkg_col), c("owner", "pkg"))
     ))) |>
     dplyr::distinct()
 
@@ -120,7 +123,7 @@ add_handles <- function(
   h <- dplyr::filter(h, dplyr::if_any(dplyr::all_of(fetch_cols), is.na))
 
   if (nrow(h) > 0) {
-    h <- add_handles_by(h, primary, pkg_col, owner_col)
+    h <- add_handles_by(h, primary)
     h <- add_missing_cols(h, which_cols)
     h <- add_placeholders(h)
 
@@ -134,15 +137,16 @@ add_handles <- function(
     )
 
     df <- add_missing_cols(df, paste0(prefix, c(primary, which_cols)))
-    df <- dplyr::rows_upsert(df, h, by = paste0(prefix, primary))
+    h <- dplyr::select(h, -dplyr::any_of(c("pkg", "owner")))
+    df <- dplyr::rows_upsert(df, h, by = c(paste0(prefix, primary)))
   }
 
   df
 }
 
 
-add_handles_by <- function(h, by, pkg_col, owner_col) {
-  if (by == "name" && (is.null(pkg_col) || is.null(owner_col))) {
+add_handles_by <- function(h, by) {
+  if (by == "name" && !any(c("pkg", "owner") %in% names(h))) {
     cli::cli_warn(
       "Finding GitHub handles without a package repository and repository owner can be very slow..."
     )
@@ -150,8 +154,10 @@ add_handles_by <- function(h, by, pkg_col, owner_col) {
 
   h <- dplyr::filter(h, !is.na(.data[[by]]))
 
+  by_cols <- !names(h) %in% c(by, "pkg", "owner")
+
   # Add existing
-  for (c in names(h)[names(h) != by]) {
+  for (c in names(h)[by_cols]) {
     h <- add_existing(h, by, c)
   }
 
@@ -164,7 +170,7 @@ add_handles_by <- function(h, by, pkg_col, owner_col) {
     # Pretend non-interactive so do not do interactive setting of mastodon
     rlang::with_interactive(value = FALSE, {
       if (by == "name") {
-        purrr::pwalk(missing, \(name, pkg = NULL, owner = NULL, ...) {
+        purrr::pwalk(missing, \(name, pkg, owner, ...) {
           w <- list(...)
           w <- w[names(w) != "name"]
           w <- w[purrr::map_lgl(w, \(x) is.na(x))]
@@ -172,8 +178,8 @@ add_handles_by <- function(h, by, pkg_col, owner_col) {
 
           socials_fetch(
             name = name,
-            pkg = pkg_col,
-            owner = owner_col,
+            pkg = pkg,
+            owner = owner,
             which_cols = w
           ) |>
             cocoon_update()
@@ -195,7 +201,7 @@ add_handles_by <- function(h, by, pkg_col, owner_col) {
     })
 
     # Add newly fetched existing
-    for (c in names(h)[names(h) != by]) {
+    for (c in names(h)[by_cols]) {
       h <- add_existing(h, by, c)
     }
   }
@@ -205,6 +211,7 @@ add_handles_by <- function(h, by, pkg_col, owner_col) {
 
 add_existing <- function(h, by_col, type) {
   # Add existing - Only if missing
+
   hh <- dplyr::mutate(h, !!type := monarch::fetch(.data[[by_col]], type = type))
   dplyr::rows_patch(h, hh, by = by_col)
 }
